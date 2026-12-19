@@ -57,7 +57,31 @@ export function mergeHistoricalMatches(
   const byId = new Map<string, HistoricalMatch>();
   for (const m of existing) byId.set(`${m.league}:${m.id}`, m);
   for (const m of incoming) byId.set(`${m.league}:${m.id}`, m);
-  return Array.from(byId.values()).sort(
+
+  // The same game can arrive from ESPN and football-data.org under different ids.
+  // Group by league + kickoff minute + score; where a group has both sources, keep the
+  // ESPN copy (it carries match stats and ids that match ESPN fixtures).
+  const groups = new Map<string, HistoricalMatch[]>();
+  for (const m of byId.values()) {
+    const key = `${m.league}:${m.date.slice(0, 16)}:${m.homeGoals}-${m.awayGoals}`;
+    const list = groups.get(key);
+    if (list) list.push(m);
+    else groups.set(key, [m]);
+  }
+  const kept: HistoricalMatch[] = [];
+  for (const list of groups.values()) {
+    const espnCount = list.filter((m) => m.source === "espn").length;
+    let fdToDrop = espnCount;
+    for (const m of list) {
+      if (m.source === "football-data" && fdToDrop > 0) {
+        fdToDrop--;
+        continue;
+      }
+      kept.push(m);
+    }
+  }
+
+  return kept.sort(
     (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
   );
 }

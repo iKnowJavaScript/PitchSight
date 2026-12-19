@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { MARKET_CATEGORIES } from "@/lib/betting-options";
-import type { MarketCategory, MatchPrediction } from "@/lib/types";
+import type { MarketCategory, MatchPrediction, PitchStatsProjection } from "@/lib/types";
 import { ProbabilityBar, probTextClass, riskBadgeClass } from "./ProbabilityBar";
 
 function FormStrip({ form }: { form?: string[] }) {
@@ -49,6 +49,82 @@ function Crest({ name, logo }: { name: string; logo?: string }) {
     <span className="flex h-7 w-7 shrink-0 items-center justify-center border border-rule bg-paper-100 font-mono text-[10px] font-bold text-ink-muted">
       {initials}
     </span>
+  );
+}
+
+function PitchStatsPanel({
+  stats,
+  homeName,
+  awayName,
+}: {
+  stats: PitchStatsProjection | null | undefined;
+  homeName: string;
+  awayName: string;
+}) {
+  if (!stats || stats.rows.length === 0) {
+    return (
+      <div className="mb-4 border border-rule bg-paper-50 p-3 text-xs text-ink-subtle">
+        <span className="font-mono text-[10px] uppercase tracking-wider">Pitch Stats</span>
+        <span className="ml-2">
+          No match-stat history cached yet. Click Refresh History, then run the slate again.
+        </span>
+      </div>
+    );
+  }
+  const hasActual = stats.rows.some((r) => r.actualHome != null && r.actualAway != null);
+  const fmt = (v: number, key: string) => (key === "possession" ? `${v.toFixed(0)}%` : v.toFixed(1));
+
+  return (
+    <div className="mb-4 border border-rule bg-paper-50">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-rule px-3 py-2">
+        <span className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+          Projected Pitch Stats{hasActual ? " · Actual" : ""}
+        </span>
+        <span className="font-mono text-[10px] text-ink-subtle tabular-nums">
+          Based on {stats.homeSample} / {stats.awaySample} team matches · {stats.leagueSample} league
+        </span>
+      </div>
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-x-3 px-3 pt-2 font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+        <span className="truncate">{homeName}</span>
+        <span />
+        <span className="truncate text-right">{awayName}</span>
+      </div>
+      <div className="space-y-2 px-3 pb-3 pt-1.5">
+        {stats.rows.map((r) => {
+          const total = r.home + r.away;
+          const homePct = total > 0 ? (r.home / total) * 100 : 50;
+          const actual = r.actualHome != null && r.actualAway != null;
+          return (
+            <div key={r.key} className="text-xs">
+              <div className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-x-3 font-mono tabular-nums">
+                <span className="font-semibold text-turf">
+                  {fmt(r.home, r.key)}
+                  {actual && (
+                    <span className="ml-1.5 font-normal text-ink-subtle">({fmt(r.actualHome!, r.key)})</span>
+                  )}
+                </span>
+                <span className="font-sans text-[11px] text-ink-muted">{r.label}</span>
+                <span className="text-right text-ink">
+                  {actual && (
+                    <span className="mr-1.5 text-ink-subtle">({fmt(r.actualAway!, r.key)})</span>
+                  )}
+                  {fmt(r.away, r.key)}
+                </span>
+              </div>
+              <div className="mt-1 flex h-[3px] bg-paper-200">
+                <div className="bg-turf" style={{ width: `${homePct}%` }} />
+                <div className="bg-ink-subtle" style={{ width: `${100 - homePct}%` }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {hasActual && (
+        <div className="border-t border-rule px-3 py-1.5 font-mono text-[10px] text-ink-subtle">
+          Figures in brackets are the actual match stats.
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -307,6 +383,12 @@ export function MatchCard({
               </div>
             </div>
           </div>
+
+          <PitchStatsPanel
+            stats={prediction.pitchStats}
+            homeName={fixture.home.shortName}
+            awayName={fixture.away.shortName}
+          />
 
           {/* Market Category Filter Strip */}
           <div className="mb-3 flex flex-wrap gap-1.5">

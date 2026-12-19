@@ -1,5 +1,5 @@
 import { getLeagueInfo } from "../leagues";
-import type { HistoricalMatch, LeagueCode, MatchFixture } from "../types";
+import type { HistoricalMatch, LeagueCode, MatchFixture, TeamStatLine } from "../types";
 
 const ESPN_BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer";
 
@@ -92,6 +92,18 @@ function extractStat(
   return undefined;
 }
 
+function extractTeamStats(stats: EspnCompetitor["statistics"]): TeamStatLine | undefined {
+  if (!stats || stats.length === 0) return undefined;
+  const line: TeamStatLine = {
+    shots: extractStat(stats, ["totalShots"]),
+    shotsOnTarget: extractStat(stats, ["shotsOnTarget"]),
+    corners: extractStat(stats, ["wonCorners", "corners"]),
+    fouls: extractStat(stats, ["foulsCommitted"]),
+    possession: extractStat(stats, ["possessionPct"]),
+  };
+  return Object.values(line).some((v) => v != null) ? line : undefined;
+}
+
 async function fetchJson<T>(url: string, timeoutMs = 10000): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -179,6 +191,8 @@ export async function fetchEspnScoreboard(
       awayScore: Number.isFinite(awayScoreNum) ? awayScoreNum : undefined,
       homeHalfScore: home.linescores?.[0]?.value,
       awayHalfScore: away.linescores?.[0]?.value,
+      homeStats: status !== "pre" ? extractTeamStats(home.statistics) : undefined,
+      awayStats: status !== "pre" ? extractTeamStats(away.statistics) : undefined,
       provider: "espn",
     });
   }
@@ -186,19 +200,11 @@ export async function fetchEspnScoreboard(
   return fixtures;
 }
 
-/**
- * Fetch completed historical matches for a league over a date range using ESPN's range syntax.
- * ESPN accepts `?dates=YYYYMMDD-YYYYMMDD` (up to ~60 days cleanly per call).
- */
-export async function fetchEspnHistoryRange(
+function parseCompletedEvents(
+  data: EspnScoreboardResponse,
   league: LeagueCode,
-  startDate: Date,
-  endDate: Date
-): Promise<HistoricalMatch[]> {
-  const startStr = toEspnDateParam(formatDateISO(startDate));
-  const endStr = toEspnDateParam(formatDateISO(endDate));
-  const url = `${ESPN_BASE}/${league}/scoreboard?dates=${startStr}-${endStr}&limit=200`;
-  const data = await fetchJson<EspnScoreboardResponse>(url, 14000);
+  fallbackDate: Date
+): HistoricalMatch[] {
   const results: HistoricalMatch[] = [];
 
   for (const ev of data.events ?? []) {
@@ -217,8 +223,8 @@ export async function fetchEspnHistoryRange(
     if (!Number.isFinite(hg) || !Number.isFinite(ag)) continue;
 
     const result: "H" | "D" | "A" = hg > ag ? "H" : hg < ag ? "A" : "D";
-    const homeCorners = extractStat(home.statistics, ["wonCorners", "corners"]);
-    const awayCorners = extractStat(away.statistics, ["wonCorners", "corners"]);
+    const homeStats = extractTeamStats(home.statistics);
+    const awayStats = extractTeamStats(away.statistics);
     const homeYellow = extractStat(home.statistics, ["yellowCards"]);
     const awayYellow = extractStat(away.statistics, ["yellowCards"]);
     const homeRed = extractStat(home.statistics, ["redCards"]) ?? 0;
@@ -227,7 +233,7 @@ export async function fetchEspnHistoryRange(
     results.push({
       id: ev.id,
       league,
-      date: comp.date ?? ev.date ?? endDate.toISOString(),
+      date: comp.date ?? ev.date ?? fallbackDate.toISOString(),
       homeId: home.team.id ?? home.team.displayName ?? "home",
       homeName: home.team.displayName ?? home.team.name ?? "Home",
       awayId: away.team.id ?? away.team.displayName ?? "away",
@@ -236,15 +242,65 @@ export async function fetchEspnHistoryRange(
       awayGoals: ag,
       homeHalfGoals: home.linescores?.[0]?.value,
       awayHalfGoals: away.linescores?.[0]?.value,
-      homeCorners,
-      awayCorners,
+      homeCorners: homeStats?.corners,
+      awayCorners: awayStats?.corners,
       homeCards: homeYellow != null ? homeYellow + homeRed : undefined,
       awayCards: awayYellow != null ? awayYellow + awayRed : undefined,
+      homeStats,
+      awayStats,
       result,
       source: "espn",
     });
   }
 
+  return results;
+}
+
+/**
+ * Fetch completed historical matches for a league over a date range.
+ * Tries ESPN's `?dates=YYYYMMDD-YYYYMMDD` range syntax first. ESPN may reject ranges
+ * (HTTP 400) or return no events, so it then falls back to one request per day, which
+ * also carries per-team match stats (shots, corners, fouls, possession).
+ */
+export async function fetchEspnHistoryRange(
+  league: LeagueCode,
+  startDate: Date,
+  endDate: Date
+): Promise<HistoricalMatch[]> {
+  const startStr = toEspnDateParam(formatDateISO(startDate));
+  const endStr = toEspnDateParam(formatDateISO(endDate));
+  const url = `${ESPN_BASE}/${league}/scoreboard?dates=${startStr}-${endStr}&limit=200`;
+  try {
+    const data = await fetchJson<EspnScoreboardResponse>(url, 14000);
+    if ((data.events ?? []).length > 0) {
+      return parseCompletedEvents(data, league, endDate);
+    }
+  } catch {
+    // ESPN currently answers range queries with HTTP 400; fall through to per-day requests
+  }
+
+  const days: Date[] = [];
+  for (let t = startDate.getTime(); t <= endDate.getTime(); t += 86400_000) {
+    days.push(new Date(t));
+  }
+  const results: HistoricalMatch[] = [];
+  for (let i = 0; i < days.length; i += 7) {
+    const settled = await Promise.allSettled(
+      days.slice(i, i + 7).map(async (day) => {
+        const dayUrl = `${ESPN_BASE}/${league}/scoreboard?dates=${toEspnDateParam(
+          formatDateISO(day)
+        )}`;
+        return parseCompletedEvents(
+          await fetchJson<EspnScoreboardResponse>(dayUrl),
+          league,
+          day
+        );
+      })
+    );
+    for (const r of settled) {
+      if (r.status === "fulfilled") results.push(...r.value);
+    }
+  }
   return results;
 }
 

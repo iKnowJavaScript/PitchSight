@@ -53,6 +53,7 @@ Use **Refresh History** manually only when you want to:
 - **84 Hardcoded Betting Options Across 14 Markets** — Evaluated simultaneously in a single `ai.decisions.create` pass per match (48 structured questions).
 - **Datepicker & League Selector** — Pick any date (`<` / `>` day arrows + quick `Yest` / `Today` / `Tmrw` chips) and run for a single league, Top 6 leagues, or all 10 supported competitions.
 - **Highest → Lowest Ranking** — Ranks every selection across all matches strictly from highest probability to lowest, with market filter, minimum probability cutoff, "Best pick per fixture" toggle, fair decimal odds (`1 / p`), and `Gemini − Base` spread.
+- **Projected Pitch Stats** — Each fixture card shows projected possession, shots, shots on target, corners and fouls per team. These come from ESPN match stats in cached history, using team for/against rates shrunk toward the league average. Finished fixtures show the actual stats alongside, and only matches before the slate date are used, so the comparison is fair.
 - **Editorial Form-Guide UI** — Flat archival paper ledger with hairline rules, serif headlines, tabular monospace numbers, and crisp expandable match cards.
 
 ### Hardcoded Betting Markets (14 Categories, 84 Options)

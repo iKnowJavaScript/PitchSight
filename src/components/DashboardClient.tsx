@@ -37,10 +37,56 @@ function shiftDate(iso: string, delta: number): string {
 
 type ActiveTab = "leaderboard" | "matches" | "markets" | "training";
 
+const TABS: ActiveTab[] = ["leaderboard", "matches", "markets", "training"];
+const VALID_LEAGUES = new Set<string>(["all-top", "all", ...LEAGUES.map((l) => l.code)]);
+
+/** Reads tab / date / league from the query string, ignoring anything invalid. */
+function readUrlState(): { tab?: ActiveTab; date?: string; league?: string } {
+  const p = new URLSearchParams(window.location.search);
+  const tab = p.get("tab");
+  const date = p.get("date");
+  const league = p.get("league");
+  return {
+    tab: tab && (TABS as string[]).includes(tab) ? (tab as ActiveTab) : undefined,
+    date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined,
+    league: league && VALID_LEAGUES.has(league) ? league : undefined,
+  };
+}
+
 export function DashboardClient() {
   const [date, setDate] = useState<string>(() => formatLocalDate(0));
   const [league, setLeague] = useState<string>("all-top");
   const [activeTab, setActiveTab] = useState<ActiveTab>("leaderboard");
+  const [urlReady, setUrlReady] = useState(false);
+
+  // Restore tab / date / league from the URL on load and on browser back / forward
+  useEffect(() => {
+    const apply = () => {
+      const s = readUrlState();
+      setActiveTab(s.tab ?? "leaderboard");
+      setDate(s.date ?? formatLocalDate(0));
+      setLeague(s.league ?? "all-top");
+    };
+    apply();
+    setUrlReady(true);
+    window.addEventListener("popstate", apply);
+    return () => window.removeEventListener("popstate", apply);
+  }, []);
+
+  // Mirror state into the URL. Tab switches add a history entry (so Back works);
+  // date and league changes replace the current entry to avoid flooding history.
+  useEffect(() => {
+    if (!urlReady) return;
+    const params = new URLSearchParams({ tab: activeTab, date, league });
+    const next = `${window.location.pathname}?${params.toString()}`;
+    if (next === `${window.location.pathname}${window.location.search}`) return;
+    const current = readUrlState();
+    if (current.tab && current.tab !== activeTab) {
+      window.history.pushState(null, "", next);
+    } else {
+      window.history.replaceState(null, "", next);
+    }
+  }, [urlReady, activeTab, date, league]);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settings, setSettings] = useState<AppSettings>({
@@ -68,6 +114,8 @@ export function DashboardClient() {
   const [minProb, setMinProb] = useState<number>(0.55);
   const [bestPerMatchOnly, setBestPerMatchOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [fixtureLeague, setFixtureLeague] = useState<string>("ALL");
+  const [fixtureTeam, setFixtureTeam] = useState<string>("ALL");
   const [visibleLimit, setVisibleLimit] = useState(60);
 
   const flashStatus = useCallback((msg: string) => {
@@ -121,6 +169,7 @@ export function DashboardClient() {
 
   // Restore the last saved run (from .data/predictions) for the selected date + league
   useEffect(() => {
+    if (!urlReady) return;
     let cancelled = false;
     setResult(null);
     fetch(`/api/predict?date=${encodeURIComponent(date)}&league=${encodeURIComponent(league)}`)
@@ -132,7 +181,7 @@ export function DashboardClient() {
     return () => {
       cancelled = true;
     };
-  }, [date, league]);
+  }, [urlReady, date, league]);
 
   const handleSettingsChange = (next: AppSettings) => {
     setSettings(next);
@@ -266,16 +315,57 @@ export function DashboardClient() {
     });
   }, [result, marketFilter, minProb, bestPerMatchOnly, searchQuery]);
 
+  // Leagues present in the current slate, with fixture counts (for the Fixtures filter)
+  const slateLeagues = useMemo(() => {
+    const counts = new Map<string, { code: string; name: string; count: number }>();
+    for (const m of result?.matches ?? []) {
+      const entry = counts.get(m.fixture.league) ?? {
+        code: m.fixture.league,
+        name: m.fixture.leagueName,
+        count: 0,
+      };
+      entry.count++;
+      counts.set(m.fixture.league, entry);
+    }
+    return Array.from(counts.values()).sort((a, b) => b.count - a.count);
+  }, [result]);
+
+  // A filter left over from another slate falls back to "ALL"
+  const activeFixtureLeague = slateLeagues.some((l) => l.code === fixtureLeague)
+    ? fixtureLeague
+    : "ALL";
+
+  // Teams playing in the slate (limited to the chosen league), sorted by name
+  const slateTeams = useMemo(() => {
+    const names = new Set<string>();
+    for (const m of result?.matches ?? []) {
+      if (activeFixtureLeague !== "ALL" && m.fixture.league !== activeFixtureLeague) continue;
+      names.add(m.fixture.home.name);
+      names.add(m.fixture.away.name);
+    }
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }, [result, activeFixtureLeague]);
+
+  const activeFixtureTeam = slateTeams.includes(fixtureTeam) ? fixtureTeam : "ALL";
+
   const filteredMatches = useMemo(() => {
     if (!result) return [];
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return result.matches;
-    return result.matches.filter((m) =>
-      `${m.fixture.home.name} ${m.fixture.away.name} ${m.fixture.leagueName}`
+    return result.matches.filter((m) => {
+      if (activeFixtureLeague !== "ALL" && m.fixture.league !== activeFixtureLeague) return false;
+      if (
+        activeFixtureTeam !== "ALL" &&
+        m.fixture.home.name !== activeFixtureTeam &&
+        m.fixture.away.name !== activeFixtureTeam
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return `${m.fixture.home.name} ${m.fixture.away.name} ${m.fixture.leagueName}`
         .toLowerCase()
-        .includes(q)
-    );
-  }, [result, searchQuery]);
+        .includes(q);
+    });
+  }, [result, searchQuery, activeFixtureLeague, activeFixtureTeam]);
 
   const hasGeminiKey = serverGeminiConfigured || Boolean(settings.geminiApiKey.trim());
   const topProbability = result?.rankedPicks[0]?.pick.probability ?? null;
@@ -655,6 +745,71 @@ export function DashboardClient() {
             </div>
           ) : activeTab === "matches" ? (
             <div className="space-y-4">
+              {/* Fixture Filter Bar: league chips + team picker */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border border-rule bg-paper-50 px-4 py-2.5">
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by league">
+                  {[{ code: "ALL", name: "All leagues", count: result.matches.length }, ...slateLeagues].map(
+                    (l) => {
+                      const active = activeFixtureLeague === l.code;
+                      return (
+                        <button
+                          key={l.code}
+                          onClick={() => {
+                            setFixtureLeague(l.code);
+                            setFixtureTeam("ALL");
+                          }}
+                          aria-pressed={active}
+                          className={`border px-2.5 py-1 font-mono text-[11px] transition ${
+                            active
+                              ? "border-ink bg-ink text-paper-50"
+                              : "border-rule bg-paper-100 text-ink-muted hover:border-ink hover:text-ink"
+                          }`}
+                        >
+                          {l.name} <span className="tabular-nums opacity-70">({l.count})</span>
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <select
+                    value={activeFixtureTeam}
+                    onChange={(e) => setFixtureTeam(e.target.value)}
+                    aria-label="Filter by team"
+                    className="border border-rule-strong bg-paper-100 px-2.5 py-1 text-xs text-ink focus:border-ink focus:outline-none"
+                  >
+                    <option value="ALL">All teams ({slateTeams.length})</option>
+                    {slateTeams.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="font-mono text-[11px] text-ink-subtle tabular-nums">
+                    {filteredMatches.length} of {result.matches.length}
+                  </span>
+                  {(activeFixtureLeague !== "ALL" || activeFixtureTeam !== "ALL" || searchQuery) && (
+                    <button
+                      onClick={() => {
+                        setFixtureLeague("ALL");
+                        setFixtureTeam("ALL");
+                        setSearchQuery("");
+                      }}
+                      className="font-mono text-[11px] uppercase tracking-wider text-ink-muted underline-offset-2 hover:text-ink hover:underline"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {filteredMatches.length === 0 && (
+                <p className="border border-dashed border-rule-strong bg-paper-50 px-4 py-6 text-center text-sm text-ink-muted">
+                  No fixtures match these filters.
+                </p>
+              )}
+
               {filteredMatches.map((m, idx) => (
                 <MatchCard
                   key={m.fixture.id}

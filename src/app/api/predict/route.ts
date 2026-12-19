@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { predictFixtureWithDecisionModel } from "@/lib/gemini-decision";
 import { ALL_LEAGUE_CODES, TOP_LEAGUE_CODES } from "@/lib/leagues";
+import { buildPitchStatsIndex, projectPitchStats } from "@/lib/pitch-stats";
 import {
   fetchEspnHistoryLookback,
   fetchEspnMultiLeagueScoreboard,
@@ -171,6 +172,16 @@ export async function POST(req: NextRequest) {
         )
       );
       predictions.push(...settled);
+    }
+
+    // 3b. Project team pitch stats (possession, shots, corners, fouls) from cached history.
+    // Only matches before the slate date are used, so past slates aren't fitted on their own results.
+    const slateStart = Date.parse(`${date}T00:00:00Z`);
+    const statsIndex = buildPitchStatsIndex(
+      cache.matches.filter((m) => Date.parse(m.date) < slateStart)
+    );
+    for (const pred of predictions) {
+      pred.pitchStats = projectPitchStats(statsIndex, pred.fixture);
     }
 
     // 4. Sort matches by HIGHEST probability top pick -> LOWEST

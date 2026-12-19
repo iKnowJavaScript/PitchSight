@@ -32,6 +32,15 @@ export interface TeamRef {
   form?: string[]; // Recent W / D / L (newest last)
 }
 
+/** Per-team match statistics as reported by ESPN (any field may be missing). */
+export interface TeamStatLine {
+  shots?: number;
+  shotsOnTarget?: number;
+  corners?: number;
+  fouls?: number;
+  possession?: number; // percentage 0-100
+}
+
 export interface MatchFixture {
   id: string;
   league: LeagueCode;
@@ -47,6 +56,8 @@ export interface MatchFixture {
   awayScore?: number;
   homeHalfScore?: number;
   awayHalfScore?: number;
+  homeStats?: TeamStatLine; // Actual stats, present for live / finished ESPN fixtures
+  awayStats?: TeamStatLine;
   provider: "espn" | "football-data" | "sample";
 }
 
@@ -66,6 +77,8 @@ export interface HistoricalMatch {
   awayCorners?: number;
   homeCards?: number;
   awayCards?: number;
+  homeStats?: TeamStatLine;
+  awayStats?: TeamStatLine;
   result: "H" | "D" | "A";
   source: "espn" | "football-data" | "sample";
 }
@@ -268,12 +281,31 @@ export interface MatchPrediction {
     }>;
   };
   fewShotCount: number;
+  pitchStats?: PitchStatsProjection | null; // Projected team stats; null when no stat history is cached
   topPick: PickPrediction;
   picks: PickPrediction[]; // Sorted highest probability to lowest
   rubricScores: {
     competitiveness: { score: number; confidence: number; labels: string[] } | null;
     goalTempo: { score: number; confidence: number; labels: string[] } | null;
   };
+}
+
+export type PitchStatKey = "possession" | "shots" | "shotsOnTarget" | "corners" | "fouls";
+
+export interface PitchStatRow {
+  key: PitchStatKey;
+  label: string;
+  home: number; // Projected value
+  away: number;
+  actualHome?: number; // Filled in for live / finished fixtures
+  actualAway?: number;
+}
+
+export interface PitchStatsProjection {
+  rows: PitchStatRow[];
+  homeSample: number; // Cached matches with stats for the home team
+  awaySample: number;
+  leagueSample: number; // Cached matches with stats in this league
 }
 
 export interface RankedPickRow {
