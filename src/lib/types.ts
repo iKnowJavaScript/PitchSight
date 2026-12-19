@@ -314,4 +314,5 @@ export interface PredictResponse {
   matches: MatchPrediction[]; // Sorted by topPick.probability DESC
   rankedPicks: RankedPickRow[]; // All picks across all matches sorted by probability DESC
   notice?: string;
+  savedAt?: string; // ISO timestamp when this run was persisted to .data/predictions
 }

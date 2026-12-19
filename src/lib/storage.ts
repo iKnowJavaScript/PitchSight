@@ -1,15 +1,23 @@
 import fs from "fs";
 import path from "path";
-import type { HistoricalMatch, LeagueCode, TrainingState } from "./types";
+import type { HistoricalMatch, LeagueCode, PredictResponse, TrainingState } from "./types";
 
 const DATA_DIR = path.join(process.cwd(), ".data");
 const HISTORY_FILE = path.join(DATA_DIR, "history-cache.json");
 const MODEL_FILE = path.join(DATA_DIR, "model-state.json");
+const PREDICTIONS_DIR = path.join(DATA_DIR, "predictions");
 
-function ensureDir() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+function ensureDir(dir: string = DATA_DIR) {
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
   }
+}
+
+// Write to a temp file then rename, so a crash mid-write never leaves a corrupt JSON file.
+function writeFileAtomic(file: string, contents: string) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, contents, "utf8");
+  fs.renameSync(tmp, file);
 }
 
 export interface HistoryCache {
@@ -39,7 +47,7 @@ export function loadHistoryCache(): HistoryCache {
 export function saveHistoryCache(cache: HistoryCache): void {
   ensureDir();
   cache.updatedAt = new Date().toISOString();
-  fs.writeFileSync(HISTORY_FILE, JSON.stringify(cache), "utf8");
+  writeFileAtomic(HISTORY_FILE, JSON.stringify(cache));
 }
 
 export function mergeHistoricalMatches(
@@ -67,7 +75,7 @@ export function loadTrainingState(): TrainingState | null {
 
 export function saveTrainingState(state: TrainingState): void {
   ensureDir();
-  fs.writeFileSync(MODEL_FILE, JSON.stringify(state, null, 2), "utf8");
+  writeFileAtomic(MODEL_FILE, JSON.stringify(state, null, 2));
 }
 
 export function getCachedLeagueMatches(
@@ -80,4 +88,30 @@ export function getCachedLeagueMatches(
   return cache.matches.filter(
     (m) => leagueSet.has(m.league) && new Date(m.date).getTime() >= cutoff
   );
+}
+
+// ---- Prediction runs: one file per date + league filter ----
+
+function predictionFile(date: string, league: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^[a-z0-9._-]+$/i.test(league)) return null;
+  return path.join(PREDICTIONS_DIR, `${date}__${league}.json`);
+}
+
+export function savePredictionRun(run: PredictResponse): PredictResponse {
+  const file = predictionFile(run.date, run.league);
+  if (!file) return run;
+  ensureDir(PREDICTIONS_DIR);
+  const saved: PredictResponse = { ...run, savedAt: new Date().toISOString() };
+  writeFileAtomic(file, JSON.stringify(saved));
+  return saved;
+}
+
+export function loadPredictionRun(date: string, league: string): PredictResponse | null {
+  const file = predictionFile(date, league);
+  if (!file || !fs.existsSync(file)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8")) as PredictResponse;
+  } catch {
+    return null;
+  }
 }

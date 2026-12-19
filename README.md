@@ -100,7 +100,7 @@ Open [http://localhost:3000](http://localhost:3000), pick a date and competition
 | Cached historical matches | `.data/history-cache.json` | Yes |
 | Trained priors & calibration | `.data/model-state.json` | Yes |
 | UI preferences (model, blend, lookback) | Browser `localStorage` | Yes |
-| Current prediction slate | React in-memory state | No (re-run uses cached history) |
+| Prediction runs (one per date + league) | `.data/predictions/<date>__<league>.json` | Yes (reloaded when you pick that date and league again) |
 
 > **Note:** Both `.env.local` and `.data/` are listed in `.gitignore` and never committed.
 

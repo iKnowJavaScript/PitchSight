@@ -119,6 +119,21 @@ export function DashboardClient() {
     }
   }, []);
 
+  // Restore the last saved run (from .data/predictions) for the selected date + league
+  useEffect(() => {
+    let cancelled = false;
+    setResult(null);
+    fetch(`/api/predict?date=${encodeURIComponent(date)}&league=${encodeURIComponent(league)}`)
+      .then((r) => (r.ok ? (r.json() as Promise<PredictResponse>) : null))
+      .then((saved) => {
+        if (!cancelled && saved) setResult((curr) => curr ?? saved);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [date, league]);
+
   const handleSettingsChange = (next: AppSettings) => {
     setSettings(next);
     try {

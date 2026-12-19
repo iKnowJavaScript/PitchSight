@@ -8,9 +8,11 @@ import {
 import { fetchFootballDataFixtures } from "@/lib/providers/football-data";
 import {
   loadHistoryCache,
+  loadPredictionRun,
   loadTrainingState,
   mergeHistoricalMatches,
   saveHistoryCache,
+  savePredictionRun,
   saveTrainingState,
 } from "@/lib/storage";
 import { buildTrainingState } from "@/lib/training";
@@ -23,6 +25,17 @@ import type {
 } from "@/lib/types";
 
 export const maxDuration = 60;
+
+// Returns the last saved run for a date + league from .data/predictions, or 404.
+export async function GET(req: NextRequest) {
+  const date = req.nextUrl.searchParams.get("date") ?? "";
+  const league = req.nextUrl.searchParams.get("league") ?? "all-top";
+  const saved = loadPredictionRun(date, league);
+  if (!saved) {
+    return NextResponse.json({ error: "No saved run for this date and league." }, { status: 404 });
+  }
+  return NextResponse.json(saved);
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -224,7 +237,14 @@ export async function POST(req: NextRequest) {
           : firstWarning,
     };
 
-    return NextResponse.json(response);
+    let persisted: PredictResponse = response;
+    try {
+      persisted = savePredictionRun(response);
+    } catch {
+      // Saving is best-effort; still return the fresh run
+    }
+
+    return NextResponse.json(persisted);
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Prediction run failed." },
