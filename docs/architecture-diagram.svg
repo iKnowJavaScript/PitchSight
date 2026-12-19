@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="PitchSight Pipeline Architecture">
+  <rect width="1200" height="320" fill="#f7f5f0"/>
+  <rect x="16" y="16" width="1168" height="288" fill="none" stroke="#d4cec2" stroke-width="1"/>
+
+  <text x="48" y="54" font-family="SF Mono, Menlo, monospace" font-size="11" letter-spacing="2" fill="#4d524c">HOW HISTORICAL DATA FEEDS THE GEMINI DECISION MODEL API</text>
+  <line x1="48" y1="68" x2="1152" y2="68" stroke="#d4cec2" stroke-width="1"/>
+
+  <!-- Box 1 -->
+  <g transform="translate(48, 102)">
+    <rect width="236" height="148" fill="#ffffff" stroke="#141614" stroke-width="1.2"/>
+    <rect width="236" height="4" fill="#141614"/>
+    <text x="20" y="34" font-family="SF Mono, Menlo, monospace" font-size="10" fill="#737870" letter-spacing="1.4">STEP 01 · DATA</text>
+    <text x="20" y="64" font-family="Georgia, serif" font-size="18" font-weight="700" fill="#141614">Free History API</text>
+    <text x="20" y="92" font-family="Helvetica Neue, sans-serif" font-size="12" fill="#4d524c">ESPN Public Soccer API</text>
+    <text x="20" y="110" font-family="Helvetica Neue, sans-serif" font-size="12" fill="#4d524c">+ optional football-data.org</text>
+    <text x="20" y="132" font-family="SF Mono, Menlo, monospace" font-size="10" fill="#166534">.data/history-cache.json</text>
+  </g>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="284" y1="176" x2="322" y2="176" stroke="#141614" stroke-width="1.4"/>
+  <polygon points="328,176 318,170 318,182" fill="#141614"/>
+
+  <!-- Box 2 -->
+  <g transform="translate(328, 102)">
+    <rect width="236" height="148" fill="#ffffff" stroke="#141614" stroke-width="1.2"/>
+    <rect width="236" height="4" fill="#9a5404"/>
+    <text x="20" y="34" font-family="SF Mono, Menlo, monospace" font-size="10" fill="#737870" letter-spacing="1.4">STEP 02 · CALIBRATE</text>
+    <text x="20" y="64" font-family="Georgia, serif" font-size="18" font-weight="700" fill="#141614">Training Context</text>
+    <text x="20" y="92" font-family="Helvetica Neue, sans-serif" font-size="12" fill="#4d524c">Team Atk/Def &amp; League Priors</text>
+    <text x="20" y="110" font-family="Helvetica Neue, sans-serif" font-size="12" fill="#4d524c">Dixon-Coles + Holdout Brier</text>
+    <text x="20" y="132" font-family="SF Mono, Menlo, monospace" font-size="10" fill="#9a5404">.data/model-state.json</text>
+  </g>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="564" y1="176" x2="602" y2="176" stroke="#141614" stroke-width="1.4"/>
+  <polygon points="608,176 598,170 598,182" fill="#141614"/>
+
+  <!-- Box 3 -->
+  <g transform="translate(608, 102)">
+    <rect width="256" height="148" fill="#ffffff" stroke="#166534" stroke-width="1.6"/>
+    <rect width="256" height="5" fill="#166534"/>
+    <text x="20" y="34" font-family="SF Mono, Menlo, monospace" font-size="10" fill="#166534" letter-spacing="1.4">STEP 03 · DECIDE</text>
+    <text x="20" y="64" font-family="Georgia, serif" font-size="18" font-weight="700" fill="#141614">Gemini Decision 2</text>
+    <text x="20" y="92" font-family="Helvetica Neue, sans-serif" font-size="12" fill="#4d524c">Few-shot history + 48 questions</text>
+    <text x="20" y="110" font-family="Helvetica Neue, sans-serif" font-size="12" fill="#4d524c">84 betting options in 1 pass</text>
+    <text x="20" y="132" font-family="SF Mono, Menlo, monospace" font-size="10" fill="#166534">0 output tokens · calibrated</text>
+  </g>
+
+  <!-- Arrow 3 -> 4 -->
+  <line x1="864" y1="176" x2="902" y2="176" stroke="#141614" stroke-width="1.4"/>
+  <polygon points="908,176 898,170 898,182" fill="#141614"/>
+
+  <!-- Box 4 -->
+  <g transform="translate(908, 102)">
+    <rect width="244" height="148" fill="#ffffff" stroke="#141614" stroke-width="1.2"/>
+    <rect width="244" height="4" fill="#141614"/>
+    <text x="20" y="34" font-family="SF Mono, Menlo, monospace" font-size="10" fill="#737870" letter-spacing="1.4">STEP 04 · RANK</text>
+    <text x="20" y="64" font-family="Georgia, serif" font-size="18" font-weight="700" fill="#141614">Ranked Slate</text>
+    <text x="20" y="92" font-family="Helvetica Neue, sans-serif" font-size="12" fill="#4d524c">Blended w/ Poisson baseline</text>
+    <text x="20" y="110" font-family="Helvetica Neue, sans-serif" font-size="12" fill="#4d524c">Fair odds &amp; delta spread</text>
+    <text x="20" y="132" font-family="SF Mono, Menlo, monospace" font-size="10" fill="#141614">Highest → Lowest Prob.</text>
+  </g>
+
+  <!-- Bottom note -->
+  <text x="48" y="280" font-family="Helvetica Neue, Arial, sans-serif" font-size="11.5" fill="#737870">
+    Note: Gemini Decision 2 has no weight fine-tuning endpoint — "training" performs statistical calibration + few-shot in-context grounding.
+  </text>
+</svg>

@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  background-color: #f7f5f0;
+  color: #141614;
+  min-height: 100%;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Subtle editorial dot/line texture — barely perceptible archival paper grain */
+body {
+  background-image: linear-gradient(
+      to right,
+      rgba(20, 22, 20, 0.018) 1px,
+      transparent 1px
+    ),
+    linear-gradient(to bottom, rgba(20, 22, 20, 0.018) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #efeae0;
+}
+::-webkit-scrollbar-thumb {
+  background: #b8b0a0;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #8f8777;
+}
